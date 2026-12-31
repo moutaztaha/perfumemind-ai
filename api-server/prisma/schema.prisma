@@ -1,0 +1,447 @@
+// ─── PerfumeMind AI - Prisma Schema ──────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Gender {
+  MASCULINE
+  FEMININE
+  UNISEX
+}
+
+enum Concentration {
+  EDT
+  EDP
+  PARFUM
+  COLOGNE
+  OTHER
+}
+
+enum PerfumeStatus {
+  ACTIVE
+  INACTIVE
+  PENDING_REVIEW
+}
+
+enum EnrichmentStatus {
+  PENDING
+  PARTIAL
+  COMPLETE
+}
+
+enum NoteLayer {
+  TOP
+  MIDDLE
+  BASE
+}
+
+enum CategoryType {
+  SCENT_FAMILY
+  STYLE
+  MOOD
+}
+
+enum Season {
+  SPRING
+  SUMMER
+  FALL
+  WINTER
+}
+
+enum Language {
+  EN
+  AR
+}
+
+enum SourceType {
+  WEBSITE
+  BLOG
+  YOUTUBE
+  REDDIT
+  FORUM
+}
+
+enum SimilarityMethod {
+  NOTES_OVERLAP
+  EMBEDDING_COSINE
+  COMMUNITY_MENTION
+  HYBRID
+}
+
+enum AnalysisType {
+  EXTRACTION
+  SUMMARY
+  DNA
+  CATEGORIZATION
+  EMBEDDING
+}
+
+enum CrawlJobType {
+  NEW_PERFUMES
+  REVIEWS
+  PRICES
+  CLONES
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+  RETRYING
+}
+
+// ─── Core Entities ───────────────────────────────────────────────────────────
+
+model Perfume {
+  id               String           @id @default(uuid())
+  name             String           @db.VarChar(255)
+  brandId          String
+  brand            Brand            @relation(fields: [brandId], references: [id])
+  perfumeLineId    String?
+  perfumeLine      PerfumeLine?     @relation(fields: [perfumeLineId], references: [id])
+  releaseYear      Int?
+  perfumer         String?          @db.VarChar(255)
+  gender           Gender
+  concentration    Concentration
+  description      String?          @db.VarChar(5000)
+  aiSummary        String?          @db.VarChar(2000)
+  personality      String?          @db.VarChar(500)
+  longevity        Decimal?         @db.Decimal(3, 1)
+  projection       Decimal?         @db.Decimal(3, 1)
+  sillage          Decimal?         @db.Decimal(3, 1)
+  priceMin         Decimal?         @db.Decimal(10, 2)
+  priceMax         Decimal?         @db.Decimal(10, 2)
+  sourceRefs       String[]
+  status           PerfumeStatus    @default(ACTIVE)
+  enrichmentStatus EnrichmentStatus @default(PENDING)
+  fragranticaId    Int?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  notes      PerfumeNote[]
+  accords    PerfumeAccord[]
+  categories PerfumeCategory[]
+  seasons    PerfumeSeason[]
+  occasions  PerfumeOccasion[]
+  scentTags  PerfumeScentTag[]
+
+  images       PerfumeImage[]
+  reviews      Review[]
+  aiAnalyses   AIAnalysis[]
+  dna          PerfumeDNA?
+  priceHistory PriceHistory[]
+  similarFrom  SimilarityRelation[] @relation("SimilarFrom")
+  similarTo    SimilarityRelation[] @relation("SimilarTo")
+  cloneOf      CloneRelation[]      @relation("CloneOf")
+  originalOf   CloneRelation[]      @relation("OriginalOf")
+  userHistory  UserPerfumeHistory[]
+
+  @@unique([name, brandId, concentration])
+  @@index([brandId])
+  @@index([gender])
+  @@index([concentration])
+  @@index([createdAt])
+}
+
+model Brand {
+  id          String   @id @default(uuid())
+  name        String   @unique @db.VarChar(255)
+  slug        String   @unique @db.VarChar(255)
+  country     String?  @db.VarChar(100)
+  description String?  @db.VarChar(2000)
+  logoUrl     String?
+  isArabic    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  perfumes Perfume[]
+  lines    PerfumeLine[]
+}
+
+model PerfumeLine {
+  id          String   @id @default(uuid())
+  name        String   @db.VarChar(255)
+  slug        String   @db.VarChar(255)
+  brandId     String
+  brand       Brand    @relation(fields: [brandId], references: [id])
+  description String?  @db.VarChar(1000)
+  createdAt   DateTime @default(now())
+
+  perfumes Perfume[]
+
+  @@unique([name, brandId])
+}
+
+model Note {
+  id        String   @id @default(uuid())
+  name      String   @unique @db.VarChar(255)
+  nameAr    String?  @db.VarChar(255)
+  category  String?  @db.VarChar(100)
+  createdAt DateTime @default(now())
+
+  perfumes PerfumeNote[]
+}
+
+model Accord {
+  id        String   @id @default(uuid())
+  name      String   @unique @db.VarChar(255)
+  nameAr    String?  @db.VarChar(255)
+  color     String?  @db.VarChar(7)
+  createdAt DateTime @default(now())
+
+  perfumes PerfumeAccord[]
+}
+
+model PerfumeNote {
+  id         String    @id @default(uuid())
+  perfumeId  String
+  perfume    Perfume   @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  noteId     String
+  note       Note      @relation(fields: [noteId], references: [id])
+  layer      NoteLayer
+  prominence Int?
+
+  @@unique([perfumeId, noteId, layer])
+}
+
+model PerfumeAccord {
+  id        String   @id @default(uuid())
+  perfumeId String
+  perfume   Perfume  @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  accordId  String
+  accord    Accord   @relation(fields: [accordId], references: [id])
+  strength  Decimal? @db.Decimal(3, 2)
+
+  @@unique([perfumeId, accordId])
+}
+
+model Category {
+  id        String       @id @default(uuid())
+  name      String       @unique @db.VarChar(255)
+  nameAr    String?      @db.VarChar(255)
+  type      CategoryType
+  slug      String       @unique @db.VarChar(255)
+  createdAt DateTime     @default(now())
+
+  perfumes PerfumeCategory[]
+}
+
+model PerfumeCategory {
+  id         String   @id @default(uuid())
+  perfumeId  String
+  perfume    Perfume  @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id])
+  confidence Decimal  @db.Decimal(3, 2)
+
+  @@unique([perfumeId, categoryId])
+}
+
+model PerfumeSeason {
+  id        String  @id @default(uuid())
+  perfumeId String
+  perfume   Perfume @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  season    Season
+  score     Decimal @db.Decimal(3, 2)
+
+  @@unique([perfumeId, season])
+}
+
+model PerfumeOccasion {
+  id        String  @id @default(uuid())
+  perfumeId String
+  perfume   Perfume @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  occasion  String  @db.VarChar(100)
+
+  @@unique([perfumeId, occasion])
+}
+
+model PerfumeScentTag {
+  id        String  @id @default(uuid())
+  perfumeId String
+  perfume   Perfume @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  tag       String  @db.VarChar(100)
+  tagAr     String? @db.VarChar(100)
+
+  @@unique([perfumeId, tag])
+}
+
+model PerfumeDNA {
+  id          String   @id @default(uuid())
+  perfumeId   String   @unique
+  perfume     Perfume  @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  freshness   Decimal  @db.Decimal(3, 2)
+  aquatic     Decimal  @db.Decimal(3, 2)
+  citrus      Decimal  @db.Decimal(3, 2)
+  woody       Decimal  @db.Decimal(3, 2)
+  sweetness   Decimal  @db.Decimal(3, 2)
+  masculinity Decimal  @db.Decimal(3, 2)
+  summer      Decimal  @db.Decimal(3, 2)
+  office      Decimal  @db.Decimal(3, 2)
+  luxuryFeel  Decimal  @db.Decimal(3, 2)
+  updatedAt   DateTime @updatedAt
+}
+
+model Review {
+  id          String       @id @default(uuid())
+  perfumeId   String
+  perfume     Perfume      @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  sourceId    String
+  source      ReviewSource @relation(fields: [sourceId], references: [id])
+  content     String       @db.Text
+  language    Language     @default(EN)
+  rating      Decimal?     @db.Decimal(3, 1)
+  author      String?      @db.VarChar(255)
+  sourceUrl   String?
+  publishedAt DateTime?
+  createdAt   DateTime     @default(now())
+
+  @@index([perfumeId])
+  @@index([sourceId])
+}
+
+model ReviewSource {
+  id        String     @id @default(uuid())
+  name      String     @unique @db.VarChar(255)
+  baseUrl   String
+  type      SourceType
+  language  Language   @default(EN)
+  isActive  Boolean    @default(true)
+  createdAt DateTime   @default(now())
+
+  reviews   Review[]
+  crawlJobs CrawlJob[]
+}
+
+model SimilarityRelation {
+  id            String           @id @default(uuid())
+  fromPerfumeId String
+  fromPerfume   Perfume          @relation("SimilarFrom", fields: [fromPerfumeId], references: [id], onDelete: Cascade)
+  toPerfumeId   String
+  toPerfume     Perfume          @relation("SimilarTo", fields: [toPerfumeId], references: [id], onDelete: Cascade)
+  score         Int
+  explanation   String?          @db.VarChar(1000)
+  method        SimilarityMethod
+  calculatedAt  DateTime         @default(now())
+
+  @@unique([fromPerfumeId, toPerfumeId])
+  @@index([score])
+}
+
+model CloneRelation {
+  id         String   @id @default(uuid())
+  originalId String
+  original   Perfume  @relation("OriginalOf", fields: [originalId], references: [id], onDelete: Cascade)
+  cloneId    String
+  clone      Perfume  @relation("CloneOf", fields: [cloneId], references: [id], onDelete: Cascade)
+  confidence Decimal  @db.Decimal(3, 2)
+  sourceRef  String?
+  createdAt  DateTime @default(now())
+
+  @@unique([originalId, cloneId])
+}
+
+model PerfumeImage {
+  id            String   @id @default(uuid())
+  perfumeId     String
+  perfume       Perfume  @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  originalPath  String
+  mediumPath    String
+  thumbnailPath String
+  sourceUrl     String?
+  imageHash     String   @db.VarChar(64)
+  isPrimary     Boolean  @default(false)
+  imageVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([perfumeId])
+  @@index([imageHash])
+}
+
+model PriceHistory {
+  id         String   @id @default(uuid())
+  perfumeId  String
+  perfume    Perfume  @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  price      Decimal  @db.Decimal(10, 2)
+  currency   String   @default("USD") @db.VarChar(3)
+  source     String   @db.VarChar(255)
+  recordedAt DateTime @default(now())
+
+  @@index([perfumeId, recordedAt])
+}
+
+model AIAnalysis {
+  id         String       @id @default(uuid())
+  perfumeId  String
+  perfume    Perfume      @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  type       AnalysisType
+  input      Json
+  output     Json
+  confidence Decimal      @db.Decimal(3, 2)
+  model      String       @db.VarChar(100)
+  createdAt  DateTime     @default(now())
+
+  @@index([perfumeId, type])
+}
+
+model CrawlJob {
+  id             String       @id @default(uuid())
+  sourceId       String
+  source         ReviewSource @relation(fields: [sourceId], references: [id])
+  type           CrawlJobType
+  status         JobStatus    @default(PENDING)
+  sourceUrl      String?
+  itemsFound     Int          @default(0)
+  itemsProcessed Int          @default(0)
+  errors         Json?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model AiSettings {
+  id             String    @id @default(uuid())
+  provider       String    @db.VarChar(100)
+  apiKeyEnc      String    @db.VarChar(512)
+  baseUrl        String    @db.VarChar(2048)
+  chatModel      String    @db.VarChar(200)
+  embeddingModel String?   @db.VarChar(200)
+  isActive       Boolean   @default(true)
+  lastTestAt     DateTime?
+  lastTestStatus String?   @db.VarChar(50)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+model CrawlerSettings {
+  id              String   @id @default(uuid())
+  autoCrawl       Boolean  @default(false)
+  intervalMinutes Int      @default(60)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model UserPerfumeHistory {
+  id        String   @id @default(uuid())
+  perfumeId String
+  perfume   Perfume  @relation(fields: [perfumeId], references: [id], onDelete: Cascade)
+  rating    Int      // Rating from 1 to 10
+  notes     String?  @db.Text
+  loggedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([perfumeId])
+}
